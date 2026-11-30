@@ -5,13 +5,6 @@ mod ui;
 mod utils;
 
 fn main() -> eframe::Result<()> {
-    // #[cfg(target_os = "linux")]
-    // {
-    //     if std::env::var_os("WINIT_UNIX_BACKEND").is_none() {
-    //         unsafe { std::env::set_var("WINIT_UNIX_BACKEND", "x11") };
-    //     }
-    // }
-
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/klio.png"))
         .expect("не удалось загрузить иконку");
     
@@ -34,7 +27,7 @@ fn main() -> eframe::Result<()> {
         "Таблица «Что? Где? Когда?»",
         options,
         Box::new(|cc| {
-            // Фиксируем масштаб 1.0, как на Linux/WSL
+            // Фиксируем масштаб 1.0
             cc.egui_ctx.set_pixels_per_point(1.0);
             Ok(Box::new(ui::chgk_app::ChgkApp::default()))
         }),

@@ -25,6 +25,7 @@ impl Default for ChgkApp {
             game: None,
             in_setup: false,
             results_locked: false,
+            show_ratings: false,
             rounds_vertical: true,
             dark_mode: false,
             timer: GameTimer::default(),
@@ -40,30 +41,6 @@ impl Default for ChgkApp {
 }
 
 impl ChgkApp {
-    // // --- МЕТОДЫ СОХРАНЕНИЯ И ЗАГРУЗКИ ---
-    // fn save_game(&self) {
-    //     if let Some(game) = &self.game {
-    //         if let Ok(json) = serde_json::to_string_pretty(game) {
-    //             if let Err(e) = std::fs::write("game_save.json", json) {
-    //                 eprintln!("Ошибка сохранения: {}", e);
-    //             }
-    //         }
-    //     }
-    // }
-
-    // fn load_game(&mut self, ctx: &egui::Context) {
-    //     if let Ok(data) = std::fs::read_to_string("game_save.json") {
-    //         if let Ok(game) = serde_json::from_str::<Game>(&data) {
-    //             self.game = Some(game);
-    //             if let Some(_) = &self.game {
-    //                 let size = self.game_window_size();
-    //                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-    //             }
-    //         }
-    //     }
-    // }
-    // -----------------------------------
-
     fn show_setup(&mut self, ui: &mut egui::Ui) {
         let p = palette(self.dark_mode);
         let has_game = self.game.is_some();
@@ -260,28 +237,40 @@ impl ChgkApp {
         let mut load_requested = false;
         let mut export_requested = false;
 
+        let mut need_resize = false;
+
         ui.horizontal_wrapped(|ui| {
             let p = palette(self.dark_mode);
 
-            let (lock_label, lock_fill) = if self.results_locked {
-                ("Разблокировать ввод", p.success)
+            let (lock_icon, lock_tooltip, lock_fill) = if self.results_locked {
+                ("🔓", "Разблокировать", p.success)
             } else {
-                ("Заблокировать ввод", p.danger)
+                ("🔒", "Заблокировать", p.danger)
             };
 
-            if toolbar_button_colored(ui, lock_label, 190.0, lock_fill).clicked() {
+            if toolbar_button_colored(ui, lock_icon, lock_tooltip, 44.0, lock_fill).clicked() {
                 self.results_locked = !self.results_locked;
             }
 
-            let mode_button = if self.rounds_vertical {
-                "Все туры в одну линию"
+            let (mode_icon, mode_label, mode_tooltip) = if self.rounds_vertical {
+                ("➡", "В линию", "Показать все туры одной строкой")
             } else {
-                "Туры отдельными блоками"
+                ("☰", "Блоками", "Показать туры отдельными блоками")
             };
 
-            if toolbar_button(ui, mode_button, 210.0).clicked() {
-                self.rounds_vertical = !self.rounds_vertical;
+            let mode_button = format!("{} {}", mode_icon, mode_label);
 
+            if toolbar_button(ui, &mode_button, &mode_tooltip, 144.0).clicked() {
+                self.rounds_vertical = !self.rounds_vertical;
+                need_resize = true;
+            }
+
+            if toolbar_button(ui, "R", "Рейтинги", 44.0).clicked() {
+                self.show_ratings = !self.show_ratings;
+                need_resize = true;
+            }
+
+            if need_resize {
                 if let Some(_) = &self.game {
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
                         self.game_window_size(),
@@ -289,32 +278,31 @@ impl ChgkApp {
                 }
             }
 
-            if toolbar_button(ui, "Сортировать", 130.0).clicked() {
+            if toolbar_button(ui, "🔀", "Сортировать команды", 44.0).clicked() {
                 sort_teams = true;
             }
 
-            if toolbar_button(ui, "Сохранить", 110.0).clicked() {
+            if toolbar_button(ui, "💾", "Сохранить", 44.0).clicked() {
                 save_requested = true;
             }
 
-            if toolbar_button(ui, "Загрузить", 110.0).clicked() {
+            if toolbar_button(ui, "📂", "Загрузить", 44.0).clicked() {
                 load_requested = true;
             }
 
-            if toolbar_button(ui, "Составы", 110.0).clicked() {
+            if toolbar_button(ui, "👥", "Составы команд", 44.0).clicked() {
                 self.rosters_open = !self.rosters_open;
             }
 
-            if toolbar_button(ui, "Обзор составов", 150.0).clicked() {
+            if toolbar_button(ui, "📋", "Обзор составов", 44.0).clicked() {
                 self.rosters_overview_open = !self.rosters_overview_open;
             }
 
-            if toolbar_button(ui, "Сохранить эксель, скрин", 130.0).clicked()
-            {
+            if toolbar_button(ui, "📤", "Сохранить эксель, скрин", 44.0).clicked() {
                 export_requested = true;
             }
 
-            if toolbar_button(ui, "Настройки", 110.0).clicked() {
+            if toolbar_button(ui, "⚙", "Настройки", 44.0).clicked() {
                 go_to_settings = true;
             }
         });
@@ -337,6 +325,7 @@ impl ChgkApp {
                 self.questions_per_round = game.questions_per_round().max(1);
                 self.team_count = game.teams.len().max(1);
             }
+            // ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(400.0, 460.0)));
 
             return;
         }
@@ -346,14 +335,7 @@ impl ChgkApp {
 
         let locked = self.results_locked;
         let vertical = self.rounds_vertical;
-
-        let Some(game) = self.game.as_mut() else {
-            return;
-        };
-
-        if sort_teams {
-            game.sort_game_teams();
-        }
+        let mut add_team_clicked = false; 
 
         let table_rect;
 
@@ -361,14 +343,14 @@ impl ChgkApp {
             let response = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    draw_rounds_vertical(ui, game, locked, self.chgk_db.as_ref());
+                    self.draw_rounds_vertical(ui);
                 });
             table_rect = response.inner_rect;
         } else {
             let response = egui::ScrollArea::both()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    draw_all_rounds_horizontal(ui, game, locked, self.chgk_db.as_ref());
+                    self.draw_all_rounds_horizontal(ui);
                 });
             table_rect = response.inner_rect;
         }
@@ -384,10 +366,24 @@ impl ChgkApp {
         .corner_radius(egui::CornerRadius::same(8));
 
         if ui.add_sized([220.0, 40.0], add_button).clicked() {
-            game.add_team();
+            add_team_clicked = true;
+            // game.add_team();
         }
 
         // Экспорт — здесь, когда rect уже известен
+        if let Some(game) = self.game.as_mut() {
+            if add_team_clicked {
+                game.add_team();
+            }
+            if sort_teams {
+                game.sort_game_teams();
+            }
+
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(
+                self.game_window_size(),
+            ));
+        }
+
         if export_requested {
             export_to_excel(self.game.clone());
 
@@ -398,67 +394,136 @@ impl ChgkApp {
     }
 }
 
-fn draw_score_grid(
-    ui: &mut egui::Ui,
-    grid_id: &str,
-    game: &mut Game,
-    locked: bool,
-    rounds_to_show: &[usize],
-    start_q_num: usize,
-    db: Option<&ChgkDatabase>,
-) {
-    // Отложенное удаление: строка помечается во время отрисовки,
-    // команда удаляется после цикла, чтобы не ломать индексы.
-    let mut delete_team: Option<usize> = None;
+impl ChgkApp {
+    pub fn game_window_size(&self) -> egui::Vec2 {
+        let Some(game) = &self.game else {
+            return egui::vec2(200.0, 340.0);
+        };
 
-    egui::Grid::new(grid_id)
-        .striped(true)
-        .spacing([1.0, 1.0])
-        .show(ui, |ui| {
-            header_cell(ui, "Команда", TEAM_WIDTH);
-            header_cell(ui, "Итог", TOTAL_WIDTH);
-            header_cell(ui, "R", RATING_WIDTH);
+        let rating_line = if self.show_ratings { 1 } else { 0 };
+        let rows_count = 1 + 1 + game.teams.len() + rating_line; // Кнопки + шапка + команды + R
+        let rows_height = rows_count as f32 * CELL_HEIGHT;
+        let (round_overhead, block_count) = if self.rounds_vertical { 
+            (CELL_HEIGHT, game.rounds.len()) 
+        } else {
+            (15.0, 1)
+        };
+        let height = block_count as f32 * (rows_height + round_overhead + HEIGHT_PADDING);
 
-            let mut current_q = start_q_num;
-            for &r_idx in rounds_to_show {
-                let round_len = game.rounds[r_idx].questions.len();
-                for _ in 0..round_len {
-                    header_cell(ui, &current_q.to_string(), QUESTION_WIDTH);
-                    current_q += 1;
+        let rating_w = if self.show_ratings { RATING_WIDTH } else { 0.0 };
+        let questions_width = game.questions_per_round() as f32 * QUESTION_WIDTH;
+        let width = TEAM_WIDTH
+            + TOTAL_WIDTH
+            + rating_w
+            + questions_width
+            + ROUND_TOTAL_WIDTH
+            + WIDTH_PADDING;
+
+        egui::vec2(width, height)
+    }
+
+    fn draw_score_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        grid_id: &str,
+        rounds_to_show: &[usize],
+        start_q_num: usize,
+    ) {
+        // Все нужные поля достаём один раз здесь — дальше ходят только
+        // свободные функции с явными параметрами (borrow checker не даёт
+        // звать self-методы, пока занят self.game).
+        let Some(game) = self.game.as_mut() else { return; };
+        let db = self.chgk_db.as_ref();
+        let locked = self.results_locked;
+        let show_ratings = self.show_ratings;
+
+        let mut delete_team: Option<usize> = None;
+
+        egui::Grid::new(grid_id)
+            .striped(true)
+            .spacing([1.0, 1.0])
+            .show(ui, |ui| {
+                header_cell(ui, "Команда", TEAM_WIDTH);
+                header_cell(ui, "Итог", TOTAL_WIDTH);
+                if show_ratings {
+                    header_cell(ui, "R", RATING_WIDTH);
                 }
-                header_cell(ui, &format!("Тур {}", r_idx + 1), ROUND_TOTAL_WIDTH);
-            }
-            ui.end_row();
 
-            let mut t_idx = 0;
-            while t_idx < game.teams.len() {
-                draw_team_base_info(ui, t_idx, game, db, grid_id, &mut delete_team);
+                // все вопросы всех туров подряд
+                let mut current_q = start_q_num;
                 for &r_idx in rounds_to_show {
-                    draw_round_data_for_team(ui, game, r_idx, t_idx, locked);
+                    let round_len = game.rounds[r_idx].questions.len();
+                    for _ in 0..round_len {
+                        header_cell(ui, &current_q.to_string(), QUESTION_WIDTH);
+                        current_q += 1;
+                    }
+                }
+                // итоги туров — в конец шапки
+                for &r_idx in rounds_to_show {
+                    header_cell(ui, &format!("Тур {}", r_idx + 1), ROUND_TOTAL_WIDTH);
                 }
                 ui.end_row();
-                t_idx += 1;
-            }
 
-            let p = palette(ui.visuals().dark_mode);
-            header_cell(ui, "R вопроса", TEAM_WIDTH);
-            // ui.label(egui::RichText::new("R вопроса").strong().color(p.text));
-            ui.label("");
-            ui.label("");
+                let mut t_idx = 0;
+                while t_idx < game.teams.len() {
+                    draw_team_base_info(ui, t_idx, game, db, grid_id, &mut delete_team, show_ratings);
 
-            for &r_idx in rounds_to_show {
-                let question_ratings = game.question_ratings();
-                for rating in &question_ratings[r_idx] {
-                    colored_cell(ui, &rating.to_string(), QUESTION_WIDTH, p.total);
+                    // ответы на вопросы всех туров
+                    for &r_idx in rounds_to_show {
+                        draw_round_answers_for_team(ui, game, r_idx, t_idx, locked);
+                    }
+                    // итоги туров — в конец строки
+                    for &r_idx in rounds_to_show {
+                        draw_round_total_for_team(ui, game, r_idx, t_idx);
+                    }
+
+                    ui.end_row();
+                    t_idx += 1;
                 }
-                ui.label("");
-            }
-            ui.end_row();
-        });
 
-    // Удаляем после отрисовки сетки — когда заём game уже свободен.
-    if let Some(idx) = delete_team.take() {
-        game.remove_team(idx);
+                if show_ratings {
+                    let p = palette(ui.visuals().dark_mode);
+                    header_cell(ui, "R вопроса", TEAM_WIDTH);
+                    ui.label(""); // под "Итог"
+                    ui.label(""); // под "R"
+
+                    for &r_idx in rounds_to_show {
+                        let question_ratings = game.question_ratings();
+                        for rating in &question_ratings[r_idx] {
+                            colored_cell(ui, &rating.to_string(), QUESTION_WIDTH, p.total);
+                        }
+                    }
+                    for _ in rounds_to_show {
+                        ui.label("");
+                    }
+                    ui.end_row();
+                }
+            });
+
+        if let Some(idx) = delete_team.take() {
+            game.remove_team(idx);
+        }
+    }
+
+    fn draw_all_rounds_horizontal(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.as_ref() else { return; };
+        let all_rounds: Vec<usize> = (0..game.rounds.len()).collect();
+        self.draw_score_grid(ui, "h_all", &all_rounds, 1);
+    }
+
+    fn draw_rounds_vertical(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = self.game.as_ref() else { return; };
+        let rounds_len = game.rounds.len();
+        let round_lens: Vec<usize> = game.rounds.iter().map(|r| r.questions.len()).collect();
+        let _ = game; //immutable borrow закончился — можно звать draw_score_grid
+
+        let mut q_num = 1;
+        for r_idx in 0..rounds_len {
+            ui.heading(format!("Тур {}", r_idx + 1));
+            self.draw_score_grid(ui, &format!("v_{r_idx}"), &[r_idx], q_num);
+            q_num += round_lens[r_idx];
+            ui.add_space(12.0);
+        }
     }
 }
 
@@ -469,15 +534,10 @@ fn draw_team_base_info(
     db: Option<&ChgkDatabase>,
     grid_id: &str,
     pending_delete: &mut Option<usize>,
+    show_ratings: bool,
 ) {
     draw_team_name_row(ui, team_index, game, db, grid_id, pending_delete);
-    draw_team_score_row(ui, team_index, game);
-}
-
-fn draw_team_score_row(ui: &mut egui::Ui, team_index: usize, game: &mut Game) {
-    let p = palette(ui.visuals().dark_mode);
-    colored_cell(ui, &game.team_score_text(team_index), TOTAL_WIDTH, p.total);
-    colored_cell(ui, &game.team_rating(team_index).to_string(), RATING_WIDTH, p.total);
+    draw_team_score_row(ui, team_index, game, show_ratings);
 }
 
 fn draw_team_name_row(
@@ -495,7 +555,6 @@ fn draw_team_name_row(
     let confirm_id = egui::Id::new(("delete_confirm", grid_id, team_index));
 
     ui.horizontal(|ui| {
-        // --- имя: жирная метка ИЛИ редактор с подсказками ---
         if editing {
             let edit = ui.add_sized(
                 [TEAM_WIDTH - 40.0, CELL_HEIGHT],
@@ -506,7 +565,6 @@ fn draw_team_name_row(
             }
             if let Some(db) = db {
                 if draw_name_suggestions(ui, team_index, game, db, edit.clone(), edit_id) {
-                    // Выбрали команду из базы — редактор закрываем
                     editing = false;
                 }
             }
@@ -526,7 +584,6 @@ fn draw_team_name_row(
                 .truncate(),
             );
 
-            // Оригинальное название видно при наведении, если имя меняли
             let original = game.teams[team_index].original_name.clone();
             if original != name {
                 label = label.on_hover_text(format!("Оригинал: {original}"));
@@ -537,7 +594,6 @@ fn draw_team_name_row(
             }
         }
 
-        // --- кнопка удаления (без изменений) ---
         if game.team_has_answers(team_index) {
             let btn = ui.add_enabled(
                 false,
@@ -569,6 +625,44 @@ fn draw_team_name_row(
 
     ui.memory_mut(|m| m.data.insert_temp(editing_id, editing));
 }
+
+fn draw_team_score_row(
+    ui: &mut egui::Ui,
+    team_index: usize,
+    game: &mut Game,
+    show_ratings: bool,
+) {
+    let p = palette(ui.visuals().dark_mode);
+    colored_cell(ui, &game.team_score_text(team_index), TOTAL_WIDTH, p.total);
+    if show_ratings {
+        colored_cell(ui, &game.team_rating(team_index).to_string(), RATING_WIDTH, p.total);
+    }
+}
+
+fn draw_round_answers_for_team(
+    ui: &mut egui::Ui,
+    game: &mut Game,
+    round_index: usize,
+    team_index: usize,
+    locked: bool,
+) {
+    for q_idx in 0..game.questions_per_round() {
+        let answer = game.answer_mut(round_index, q_idx, team_index);
+        answer_cell(ui, answer, locked);
+    }
+}
+
+fn draw_round_total_for_team(
+    ui: &mut egui::Ui,
+    game: &mut Game,
+    round_index: usize,
+    team_index: usize,
+) {
+    let score_text = game.round_score_text(team_index, round_index);
+    let p = palette(ui.visuals().dark_mode);
+    colored_cell(ui, &score_text, ROUND_TOTAL_WIDTH, p.total);
+}
+
 
 fn draw_name_suggestions(
     ui: &mut egui::Ui,
@@ -645,77 +739,6 @@ fn draw_name_suggestions(
     chosen_applied
 }
 
-impl ChgkApp {
-    pub fn game_window_size(&self) -> egui::Vec2 {
-        let Some(game) = &self.game else {
-            return egui::vec2(200.0, 340.0);
-        };
-
-        let team_rows = game.teams.len() as f32;
-        let rows_height = (team_rows + 2.0) * CELL_HEIGHT;
-        let round_overhead = 80.0;
-
-        let height = if self.rounds_vertical {
-            game.rounds.len() as f32 * (rows_height + round_overhead) + HEIGHT_PADDING
-        } else {
-            rows_height + round_overhead + HEIGHT_PADDING
-        };
-
-        let questions_width = game.questions_per_round() as f32 * QUESTION_WIDTH;
-        let width = TEAM_WIDTH
-            + TOTAL_WIDTH
-            + RATING_WIDTH
-            + questions_width
-            + ROUND_TOTAL_WIDTH
-            + WIDTH_PADDING;
-
-        egui::vec2(width, height)
-    }
-}
-
-fn draw_round_data_for_team(
-    ui: &mut egui::Ui,
-    game: &mut Game,
-    round_index: usize,
-    team_index: usize,
-    locked: bool,
-) {
-    for q_idx in 0..game.questions_per_round() {
-        let answer = game.answer_mut(round_index, q_idx, team_index);
-        answer_cell(ui, answer, locked);
-    }
-
-    let score_text = game.round_score_text(team_index, round_index);
-
-    let p = palette(ui.visuals().dark_mode);
-    colored_cell(ui, &score_text, ROUND_TOTAL_WIDTH, p.total);
-}
-
-fn draw_all_rounds_horizontal(
-    ui: &mut egui::Ui,
-    game: &mut Game,
-    locked: bool,
-    db: Option<&ChgkDatabase>,
-) {
-    let all_rounds: Vec<usize> = (0..game.rounds.len()).collect();
-    draw_score_grid(ui, "h_all", game, locked, &all_rounds, 1, db);
-}
-
-fn draw_rounds_vertical(
-    ui: &mut egui::Ui,
-    game: &mut Game,
-    locked: bool,
-    db: Option<&ChgkDatabase>,
-) {
-    let mut q_num = 1;
-    for r_idx in 0..game.rounds.len() {
-        ui.heading(format!("Тур {}", r_idx + 1));
-        draw_score_grid(ui, &format!("v_{r_idx}"), game, locked, &[r_idx], q_num, db);
-        q_num += game.rounds[r_idx].questions.len();
-        ui.add_space(12.0);
-    }
-}
-
 impl eframe::App for ChgkApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -723,11 +746,6 @@ impl eframe::App for ChgkApp {
         let p = palette(self.dark_mode);
         // let screen = ctx.input(|i| i.raw.screen_rect);
         ui.painter().rect_filled(ui.max_rect(), 0.0, p.background);
-
-
-        // ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(
-        //     1200.0, 0.0,
-        // )));
 
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
             let mut style = (*ctx.style_of(theme)).clone();

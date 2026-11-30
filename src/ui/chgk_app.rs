@@ -11,6 +11,7 @@ pub struct ChgkApp {
     pub(crate) team_count: usize,
     pub(crate) game: Option<Game>,
     pub(crate) results_locked: bool,
+    pub(crate) show_ratings: bool,
     pub(crate) rounds_vertical: bool,
     pub(crate) dark_mode: bool,
     pub(crate) timer: GameTimer,

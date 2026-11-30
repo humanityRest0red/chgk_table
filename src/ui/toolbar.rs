@@ -1,19 +1,27 @@
 use eframe::egui;
 use super::theme::palette;
 
+pub(super) fn toolbar_button(
+    ui: &mut egui::Ui,
+    icon: &str,
+    tooltip: &str,
+    width: f32,
+) -> egui::Response {
+    let btn = egui::Button::new(egui::RichText::new(icon).size(18.0))
+        .min_size(egui::vec2(width, 30.0));
+    ui.add(btn).on_hover_text(tooltip)
+}
+
 pub(super) fn toolbar_button_colored(
     ui: &mut egui::Ui,
-    text: &str,
+    icon: &str,
+    tooltip: &str,
     width: f32,
     fill: egui::Color32,
 ) -> egui::Response {
     let p = palette(ui.visuals().dark_mode);
-    styled_button(ui, text, [width, 32.0], fill, p.header_text)
-}
-
-pub(super) fn toolbar_button(ui: &mut egui::Ui, text: &str, width: f32) -> egui::Response {
-    let p = palette(ui.visuals().dark_mode);
-    styled_button(ui, text, [width, 32.0], p.header, p.header_text)
+    let resp = styled_button(ui, icon, [width, 32.0], fill, p.header_text);
+    resp.on_hover_text(tooltip)
 }
 
 fn styled_button(
