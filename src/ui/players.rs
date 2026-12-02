@@ -213,109 +213,135 @@ impl ChgkApp {
     }
 
     pub(super) fn show_rosters_overview(&mut self, ctx: &egui::Context) {
-        if !self.rosters_overview_open {
-            return;
-        }
+    if !self.rosters_overview_open {
+        return;
+    }
 
-        let mut open = true;
-        let Self {
-            game,
-            selected_team,
-            ..
-        } = self;
+    let Self {
+        game,
+        selected_team,
+        rosters_overview_open,
+        ..
+    } = self;
 
-        let Some(game) = game else {
-            self.rosters_overview_open = open;
-            return;
-        };
+    let Some(game) = game else {
+        *rosters_overview_open = false;
+        return;
+    };
 
-        let mut open_rosters_requested = false;
+    let mut open_rosters_requested = false;
 
-        egui::Window::new("Все составы")
-            .open(&mut open)
-            .resizable(true)
-            .default_size([1100.0, 600.0])
-            .show(ctx, |ui| {
+    ctx.show_viewport_immediate(
+        egui::ViewportId(egui::Id::new("rosters_overview")),
+        egui::ViewportBuilder::default()
+            .with_title(crate::utils::excel_saver::OVERVIEW_WINDOW_TITLE)
+            .with_inner_size([1100.0, 600.0])
+            .with_active(true),
+        |ctx, _class| {
+            let mut content_size = egui::Vec2::ZERO;
+
+            egui::CentralPanel::default().show(ctx, |ui| {
                 if game.teams.is_empty() {
                     ui.label("Команд пока нет");
+                    content_size = egui::vec2(300.0, 80.0);
                     return;
                 }
 
-                // Сколько строк в самой длинной команде
-                let max_players = game
-                    .teams
-                    .iter()
-                    .map(|t| t.roster.len())
-                    .max()
-                    .unwrap_or(0)
-                    .max(1);
+                let grid_response = egui::ScrollArea::both().show(ui, |ui| {
+                    egui::Grid::new("rosters_overview_grid")
+                        .striped(true)
+                        .spacing([16.0, 3.0])
+                        .show(ui, |ui| {
+                            const COLUMNS: usize = 3;
 
-                egui::ScrollArea::both().show(ui, |ui| {
-    egui::Grid::new("rosters_overview_grid")
-        .striped(true)
-        .spacing([16.0, 3.0])
-        .show(ui, |ui| {
-            const COLUMNS: usize = 3;
+                            for chunk_start in (0..game.teams.len()).step_by(COLUMNS) {
+                                let chunk_end =
+                                    (chunk_start + COLUMNS).min(game.teams.len());
 
-            // Проходим по командам группами по 3
-            for chunk_start in (0..game.teams.len()).step_by(COLUMNS) {
-                let chunk_end = (chunk_start + COLUMNS).min(game.teams.len());
+                                // Заголовки команд
+                                for t_idx in chunk_start..chunk_end {
+                                    let team = &game.teams[t_idx];
+                                    let selected = t_idx == *selected_team;
+                                    let label = format!(
+                                        "{} ({})",
+                                        team.name,
+                                        team.roster.len()
+                                    );
+                                    if team_label(ui, selected, label).clicked() {
+                                        *selected_team = t_idx;
+                                        open_rosters_requested = true;
+                                    }
+                                }
+                                ui.end_row();
 
-               for t_idx in chunk_start..chunk_end {
-    let team = &game.teams[t_idx];
-    let selected = t_idx == *selected_team;
-    let label = format!("{} ({})", team.name, team.roster.len());
-    if team_label(ui, selected, label).clicked() {
-        *selected_team = t_idx;
-        open_rosters_requested = true;
-    }
-}
+                                // Строки игроков — те же 3 команды
+                                let max_players = game.teams[chunk_start..chunk_end]
+                                    .iter()
+                                    .map(|t| t.roster.len())
+                                    .max()
+                                    .unwrap_or(0);
 
-                ui.end_row();
+                                for p_idx in 0..max_players {
+                                    for team in &game.teams[chunk_start..chunk_end] {
+                                        match team.roster.get(p_idx) {
+                                            Some(player) => {
+                                                let role_color =
+                                                    role_color(ui, &player.role);
+                                                ui.horizontal(|ui| {
+                                                    ui.colored_label(
+                                                        role_color,
+                                                        &player.role,
+                                                    );
+                                                    ui.label(player.full_name());
+                                                });
+                                            }
+                                            None => {
+                                                ui.label("");
+                                            }
+                                        }
+                                    }
+                                    ui.end_row();
+                                }
 
-                // Строки игроков — те же 3 команды
-                let max_players = game.teams[chunk_start..chunk_end]
-                    .iter()
-                    .map(|t| t.roster.len())
-                    .max()
-                    .unwrap_or(0);
-
-                for p_idx in 0..max_players {
-                    for team in &game.teams[chunk_start..chunk_end] {
-                        match team.roster.get(p_idx) {
-                            Some(player) => {
-                                let role_color = role_color(ui, &player.role);
-                                ui.horizontal(|ui| {
-                                    ui.colored_label(role_color, &player.role);
-                                    ui.label(player.full_name());
-                                });
+                                // Пустая строка-разделитель между тройками команд
+                                for _ in 0..chunk_end - chunk_start {
+                                    ui.label("");
+                                }
+                                ui.end_row();
                             }
-                            None => {
-                                ui.label("");
-                            }
-                        }
-                    }
-                    ui.end_row();
-                }
+                        })
+                });
 
-                // Пустая строка-разделитель между тройками команд
-                for _ in 0..chunk_end - chunk_start {
-                    ui.label("");
-                }
-                ui.end_row();
-            }
-        });
-});
-
+                // Размер по фактическому гриду + запас на поля панели
+                content_size = grid_response.inner.response.rect.size() + egui::vec2(40.0, 40.0);
             });
 
-        if open_rosters_requested {
-            self.rosters_open = true;
-        }
+            // Ограничиваем размер снизу и сверху
+            let w = content_size.x.clamp(300.0, 1600.0);
+            let h = content_size.y.clamp(150.0, 1000.0);
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
 
-        self.rosters_overview_open = open;
+            // Поднимаем окно и даём ему фокус
+            let vp_id = egui::ViewportId(egui::Id::new("rosters_overview"));
+            ctx.send_viewport_cmd_to(vp_id, egui::ViewportCommand::Focus);
+            // ctx.send_viewport_cmd_to(
+            //     vp_id,
+            //     egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop),
+            // );
+
+            // Пользователь нажал крестик на этом окне — гасим флаг
+            if ctx.input(|i| i.viewport().close_requested()) {
+                *rosters_overview_open = false;
+            }
+        },
+    );
+
+    if open_rosters_requested {
+        self.rosters_open = true;
     }
 }
+}
+
 
 fn team_label(ui: &mut egui::Ui, selected: bool, label: String) -> egui::Response {
     let dark = ui.visuals().dark_mode;

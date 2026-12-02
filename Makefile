@@ -1,7 +1,7 @@
 .PHONY: all, release, windows
 
 all:
-	WINIT_UNIX_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 cargo run
+	env -u WAYLAND_DISPLAY cargo  run
 
 release:
 	cargo build --release

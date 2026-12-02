@@ -8,8 +8,6 @@ fn main() -> eframe::Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/klio.png"))
         .expect("не удалось загрузить иконку");
     
-    const WIN_SIZE: [f32; 2] = [1200.0, 800.0];
-
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_position([100.0, 100.0])

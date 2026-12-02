@@ -318,14 +318,11 @@ impl ChgkApp {
         if go_to_settings {
             self.in_setup = true;
 
-            // Синхронизируем параметры с текущей игрой ОДИН раз,
-            // в момент перехода в настройки.
             if let Some(game) = &self.game {
                 self.round_count = game.rounds.len().max(1);
                 self.questions_per_round = game.questions_per_round().max(1);
                 self.team_count = game.teams.len().max(1);
             }
-            // ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(400.0, 460.0)));
 
             return;
         }
@@ -333,9 +330,8 @@ impl ChgkApp {
         ui.add_space(8.0);
         ui.separator();
 
-        let locked = self.results_locked;
         let vertical = self.rounds_vertical;
-        let mut add_team_clicked = false; 
+        let mut add_team_clicked = false;
 
         let table_rect;
 
@@ -387,8 +383,25 @@ impl ChgkApp {
         if export_requested {
             export_to_excel(self.game.clone());
 
-            if let Err(e) = save_region_screenshot(table_rect, ctx) {
-                eprintln!("Ошибка при сохранении скриншота: {}", e);
+            // 1. Снимаем окно обзора, пока оно открыто
+            if self.rosters_overview_open {
+                if let Err(e) = crate::utils::excel_saver::screenshot_window_by_title(
+                    crate::utils::excel_saver::OVERVIEW_WINDOW_TITLE,
+                ) {
+                    eprintln!("Скриншот обзора не удался: {e}");
+                }
+            }
+
+            // 2. Прячем окно обзора на время снимка таблицы, потом возвращаем
+            if let Err(e) = crate::utils::excel_saver::with_window_hidden(
+                crate::utils::excel_saver::OVERVIEW_WINDOW_TITLE,
+                || {
+                    if let Err(e) = save_region_screenshot(table_rect, ctx) {
+                        eprintln!("Ошибка при сохранении скриншота: {e}");
+                    }
+                },
+            ) {
+                eprintln!("Не удалось спрятать окно обзора: {e}");
             }
         }
     }
@@ -744,7 +757,6 @@ impl eframe::App for ChgkApp {
         let ctx = ui.ctx().clone();
 
         let p = palette(self.dark_mode);
-        // let screen = ctx.input(|i| i.raw.screen_rect);
         ui.painter().rect_filled(ui.max_rect(), 0.0, p.background);
 
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
@@ -775,7 +787,7 @@ impl eframe::App for ChgkApp {
             self.show_setup(ui);
         }
 
-        self.show_timer_window(&ctx);
+        // self.show_timer_window(&ctx);
         self.show_rosters_window(&ctx);
         self.show_rosters_overview(&ctx);
     }

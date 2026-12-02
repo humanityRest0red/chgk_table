@@ -45,11 +45,10 @@ impl Player {
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Team {
-    pub name: String,
-    pub roster: Vec<Player>,
-    #[serde(default)]
-    pub original_name: String,
     pub id: String,
+    pub name: String,
+    pub original_name: String,
+    pub roster: Vec<Player>,
 }
 
 impl Team {
