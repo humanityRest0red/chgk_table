@@ -1,14 +1,12 @@
 use eframe::egui::Color32;
 use eframe::egui;
 
-pub(super) const TEAM_WIDTH: f32 = 220.0;
+pub(super) const TEAM_WIDTH: f32 = 250.0;
 pub(super) const TOTAL_WIDTH: f32 = 90.0;
 pub(super) const RATING_WIDTH: f32 = 42.0;
 pub(super) const QUESTION_WIDTH: f32 = 42.0;
 pub(super) const ROUND_TOTAL_WIDTH: f32 = 72.0;
 pub(super) const CELL_HEIGHT: f32 = 40.0;
-pub(super) const WIDTH_PADDING: f32 = 45.0;
-pub(super) const HEIGHT_PADDING: f32 = 20.0;
 
 
 #[derive(Clone, Copy)]

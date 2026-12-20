@@ -23,5 +23,6 @@ pub struct ChgkApp {
     pub(crate) rosters_overview_open: bool,
     pub(crate) selected_team: usize,
     pub(crate) in_setup: bool,
+    pub(crate) locked_questions: std::collections::BTreeSet<usize>,
     // pub(crate) audio: rodio::OutputStreamHandle,
 }

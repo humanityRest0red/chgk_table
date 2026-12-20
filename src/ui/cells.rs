@@ -3,6 +3,45 @@ use crate::models::chgk_game::Answer;
 use super::theme::{CELL_HEIGHT, QUESTION_WIDTH, palette};
 
 
+/// Шапка колонки вопроса. Клик переключает блокировку ввода по вопросу.
+/// Заблокированная шапка выделяется цветом опасности и зачёркиванием.
+pub(super) fn question_header_cell(
+    ui: &mut egui::Ui,
+    label: &str,
+    width: f32,
+    locked: bool,
+) -> egui::Response {
+    let p = palette(ui.visuals().dark_mode);
+
+    let (fill, text_color) = if locked {
+        (p.success, egui::Color32::WHITE)
+    } else {
+        (p.header, p.header_text)
+    };
+
+    let mut text = egui::RichText::new(label).strong().color(text_color);
+    // if locked {
+    //     text = text.strikethrough();
+    // }
+
+    let size = [width, CELL_HEIGHT];
+    let response = bordered_cell(ui, |ui| {
+        ui.add_sized(
+            size,
+            egui::Button::new(text)
+                .fill(fill)
+                .stroke(egui::Stroke::new(1.0, p.border))
+                .corner_radius(egui::CornerRadius::same(4)),
+        )
+    });
+
+    if locked {
+        response.on_hover_text("Вопрос заблокирован — клик, чтобы разблокировать")
+    } else {
+        response.on_hover_text("Клик — заблокировать ввод по вопросу")
+    }
+}
+
 pub(super) fn header_cell(ui: &mut egui::Ui, text: &str, width: f32) {
     let p = palette(ui.visuals().dark_mode);
     let size = [width, CELL_HEIGHT];
@@ -22,15 +61,12 @@ pub(super) fn colored_cell(ui: &mut egui::Ui, text: &str, width: f32, fill_color
     });
 }
 
-
 pub(super) fn answer_cell(ui: &mut egui::Ui, answer: &mut Answer, locked: bool) {
     let p = palette(ui.visuals().dark_mode);
 
     let (label, background, foreground) = match answer {
         Answer::Plus => ("+", p.success, egui::Color32::WHITE),
         Answer::Minus => ("−", p.danger, egui::Color32::WHITE),
-        // Answer::Plus => ("+", egui::Color32::WHITE, p.success),
-        // Answer::Minus => ("−", egui::Color32::WHITE, p.danger),
         Answer::Question => ("?", p.question, egui::Color32::from_rgb(40, 40, 40)),
         Answer::Empty => ("", p.card, p.text),
     };
@@ -41,30 +77,42 @@ pub(super) fn answer_cell(ui: &mut egui::Ui, answer: &mut Answer, locked: bool) 
             [QUESTION_WIDTH, CELL_HEIGHT],
             egui::Button::new(
                 egui::RichText::new(label)
-                .strong()
-                .color(foreground)
-                .size(25.0)
+                    .strong()
+                    .color(foreground)
+                    .size(25.0),
             )
-                .fill(background)
-                .stroke(egui::Stroke::new(1.0, p.border))
-                .corner_radius(egui::CornerRadius::same(4))
+            .fill(background)
+            .stroke(egui::Stroke::new(1.0, p.border))
+            .corner_radius(egui::CornerRadius::same(4)),
         )
     });
 
-    let response = if locked {
+    if locked {
         response
             .on_hover_cursor(egui::CursorIcon::NotAllowed)
-            .on_hover_text("Ввод результатов заблокирован")
-    } else {
-        response
-    };
+            .on_hover_text("Ввод результатов заблокирован");
+        return;
+    }
 
-    if response.clicked() && !locked {
+    response.clone().on_hover_text("ЛКМ — плюс, ПКМ — минус, колесо (СКМ) — вопрос");
+
+    if response.secondary_clicked() {
+        // ПКМ: минус, повторный ПКМ — сброс в пусто
         *answer = match answer {
-            Answer::Empty => Answer::Plus,
-            Answer::Plus => Answer::Minus,
-            Answer::Minus => Answer::Question,
+            Answer::Minus => Answer::Empty,
+            _ => Answer::Minus,
+        };
+    } else if response.clicked_by(egui::PointerButton::Middle) {
+        // СКМ (колесо): вопрос, повторный — сброс
+        *answer = match answer {
             Answer::Question => Answer::Empty,
+            _ => Answer::Question,
+        };
+    } else if response.clicked() {
+        // ЛКМ: плюс, повторный ЛКМ — сброс в пусто
+        *answer = match answer {
+            Answer::Plus => Answer::Empty,
+            _ => Answer::Plus,
         };
     }
 }
