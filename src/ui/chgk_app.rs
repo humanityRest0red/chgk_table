@@ -24,5 +24,7 @@ pub struct ChgkApp {
     pub(crate) selected_team: usize,
     pub(crate) in_setup: bool,
     pub(crate) locked_questions: std::collections::BTreeSet<usize>,
+    pub(crate) hovered_cell: Option<(usize, usize, usize)>, // (round, q_in_round, team)
+    pub(crate) palette_window_open: bool,
     // pub(crate) audio: rodio::OutputStreamHandle,
 }

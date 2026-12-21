@@ -217,35 +217,35 @@ impl ChgkDatabase {
             .collect()
     }
 
-    /// Ищет команду по названию: точное совпадение → начало → подстрока.
-    /// Возвращает (team_code, team_name).
-    pub fn find_team(&self, query: &str) -> Option<(String, String)> {
-        self.search_team(query, 1)
-            .into_iter()
-            .next()
-            .filter(|(code, name)| {
-                // не отдаём результат нечёткого «угадывания», если в запросе
-                // нет ни точного совпадения, ни начала названия
-                let q = normalize(query.trim());
-                let n = normalize(name);
-                n == q || n.starts_with(&q) || code.is_empty() == false
-            })
-    }
+    // /// Ищет команду по названию: точное совпадение → начало → подстрока.
+    // /// Возвращает (team_code, team_name).
+    // pub fn find_team(&self, query: &str) -> Option<(String, String)> {
+    //     self.search_team(query, 1)
+    //         .into_iter()
+    //         .next()
+    //         .filter(|(code, name)| {
+    //             // не отдаём результат нечёткого «угадывания», если в запросе
+    //             // нет ни точного совпадения, ни начала названия
+    //             let q = normalize(query.trim());
+    //             let n = normalize(name);
+    //             n == q || n.starts_with(&q) || code.is_empty() == false
+    //         })
+    // }
 
-    pub fn roster_of_team(&self, code: &str, name: &str) -> Vec<Player> {
-        let norm = normalize(name);
-        self.players
-            .iter()
-            .filter(|p| {
-                if !code.is_empty() {
-                    p.team_code == code
-                } else {
-                    !norm.is_empty() && normalize(&p.team_name) == norm
-                }
-            })
-            .map(|p| p.to_player_for_team(code, name))
-            .collect()
-    }
+    // pub fn roster_of_team(&self, code: &str, name: &str) -> Vec<Player> {
+    //     let norm = normalize(name);
+    //     self.players
+    //         .iter()
+    //         .filter(|p| {
+    //             if !code.is_empty() {
+    //                 p.team_code == code
+    //             } else {
+    //                 !norm.is_empty() && normalize(&p.team_name) == norm
+    //             }
+    //         })
+    //         .map(|p| p.to_player_for_team(code, name))
+    //         .collect()
+    // }
 }
 
 #[derive(Default)]
