@@ -13,6 +13,7 @@ mod team_cells;
 impl Default for ChgkApp {
     fn default() -> Self {
         Self {
+            request_menu: false,
             round_count: 3,
             questions_per_round: 12,
             team_count: 3,

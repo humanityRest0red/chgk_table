@@ -143,6 +143,10 @@ impl ChgkApp {
                         if ui.button(label).clicked() {
                             self.toggle_timer();
                         }
+                        
+                        if ui.button("←  Выбор игры").clicked() {
+                            self.request_menu = true;
+                        }
                     });
                 });
         });

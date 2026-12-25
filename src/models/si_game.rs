@@ -1,26 +1,9 @@
 use serde::{Deserialize, Serialize};
+use crate::models::answer::Answer;
 
 /// Стандартные цены вопросов в туре «Своей игры».
 pub const QUESTION_PRICES: [i32; 5] = [10, 20, 30, 40, 50];
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SiAnswer {
-    #[default]
-    Empty,      // ещё не отвечено
-    Correct,    // верно: +цена
-    Incorrect,  // неверно: −цена
-}
-
-impl SiAnswer {
-    /// Вклад ответа в счёт: +1, −1 или 0.
-    pub fn sign(self) -> i32 {
-        match self {
-            SiAnswer::Correct => 1,
-            SiAnswer::Incorrect => -1,
-            SiAnswer::Empty => 0,
-        }
-    }
-}
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct SiPlayer {
@@ -41,25 +24,25 @@ impl SiPlayer {
 pub struct SiQuestion {
     pub price: i32,
     /// Ответы игроков по индексу игрока.
-    pub answers: Vec<SiAnswer>,
+    pub answers: Vec<Answer>,
 }
 
 impl SiQuestion {
     pub fn new(player_count: usize, price: i32) -> Self {
         Self {
             price,
-            answers: vec![SiAnswer::Empty; player_count],
+            answers: vec![Answer::Empty; player_count],
         }
     }
 
-    pub fn answer_of(&self, player_index: usize) -> SiAnswer {
+    pub fn answer_of(&self, player_index: usize) -> Answer {
         self.answers
             .get(player_index)
             .copied()
-            .unwrap_or(SiAnswer::Empty)
+            .unwrap_or(Answer::Empty)
     }
 
-    pub fn set_answer(&mut self, player_index: usize, answer: SiAnswer) {
+    pub fn set_answer(&mut self, player_index: usize, answer: Answer) {
         if let Some(slot) = self.answers.get_mut(player_index) {
             *slot = answer;
         }
@@ -144,11 +127,11 @@ impl SiGame {
         round_index: usize,
         question_index: usize,
         player_index: usize,
-    ) -> SiAnswer {
+    ) -> Answer {
         self.rounds
             .get(round_index)
             .and_then(|r| r.questions.get(question_index))
-            .map_or(SiAnswer::Empty, |q| q.answer_of(player_index))
+            .map_or(Answer::Empty, |q| q.answer_of(player_index))
     }
 
     pub fn answer_mut(
@@ -156,7 +139,7 @@ impl SiGame {
         round_index: usize,
         question_index: usize,
         player_index: usize,
-    ) -> &mut SiAnswer {
+    ) -> &mut Answer {
         self.rounds
             .get_mut(round_index)
             .and_then(|r| r.questions.get_mut(question_index))
@@ -168,7 +151,7 @@ impl SiGame {
         self.players.push(SiPlayer::new("Новый игрок"));
         for round in &mut self.rounds {
             for q in &mut round.questions {
-                q.answers.push(SiAnswer::Empty);
+                q.answers.push(Answer::Empty);
             }
         }
     }
@@ -191,12 +174,25 @@ impl SiGame {
         for round in &self.rounds {
             for q in &round.questions {
                 if let Some(a) = q.answers.get(idx) {
-                    if *a != SiAnswer::Empty {
+                    if *a != Answer::Empty {
                         return true;
                     }
                 }
             }
         }
         false
+    }
+}
+
+impl SiGame {
+    /// Сбрасывает все ответы игроков, оставляя игроков, туры и цены вопросов.
+    pub fn clear_answers(&mut self) {
+        for round in &mut self.rounds {
+            for q in &mut round.questions {
+                for a in &mut q.answers {
+                    *a = Answer::Empty;
+                }
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app;
 mod models;
 mod ui;
 mod utils;
@@ -7,7 +8,7 @@ mod utils;
 fn main() -> eframe::Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/klio.png"))
         .expect("не удалось загрузить иконку");
-    
+
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_position([100.0, 100.0])
@@ -22,12 +23,12 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Таблица «Что? Где? Когда?»",
+        "Таблица",
         options,
         Box::new(|cc| {
             // Фиксируем масштаб 1.0
             cc.egui_ctx.set_pixels_per_point(1.0);
-            Ok(Box::new(ui::chgk_app::ChgkApp::default()))
+            Ok(Box::new(app::MainApp::default()))
         }),
     )
 }

@@ -1,8 +1,8 @@
 use eframe::egui;
 
-use crate::ui::chgk_app::ChgkApp;
+use crate::ui::app::ChgkApp;
 use crate::ui::cells::{
-    colored_cell, header_cell, question_header_cell,
+    colored_cell, header_cell, question_header_cell, round_header_cell,
 };
 use crate::ui::theme::{
     palette, CELL_HEIGHT, QUESTION_WIDTH, RATING_WIDTH, ROUND_TOTAL_WIDTH,
@@ -41,6 +41,7 @@ impl ChgkApp {
 
         let mut delete_team: Option<usize> = None;
         let mut toggles: Vec<usize> = Vec::new();
+        let mut round_actions: Vec<(usize, usize, bool)> = Vec::new();
 
         let hovered_team = prev_hover.map(|(_, _, t)| t);
 
@@ -57,6 +58,7 @@ impl ChgkApp {
                         rounds_to_show,
                         start_q_num,
                         &mut toggles,
+                        &mut round_actions,
                         prev_hover,
                         &mut new_hover,
                     );
@@ -64,7 +66,7 @@ impl ChgkApp {
         });
 
         self.hovered_cell = new_hover;
-        self.flush_pending(delete_team, toggles);
+        self.flush_pending(delete_team, toggles, round_actions);
     }
 
     fn draw_fixed_columns(
@@ -120,6 +122,7 @@ impl ChgkApp {
         rounds_to_show: &[usize],
         start_q_num: usize,
         toggles: &mut Vec<usize>,
+        round_actions: &mut Vec<(usize, usize, bool)>,
         prev_hover: Option<(usize, usize, usize)>,
         hovered_out: &mut Option<(usize, usize, usize)>,
     ) {
@@ -136,6 +139,8 @@ impl ChgkApp {
                 let mut current_q = start_q_num;
                 for &r_idx in rounds_to_show {
                     let round_len = game.rounds[r_idx].questions.len();
+                    let start_q_for_round = current_q;
+
                     for q_idx in 0..round_len {
                         let highlighted =
                             prev_hover.map(|(r, q, _)| (r, q)) == Some((r_idx, q_idx));
@@ -152,7 +157,20 @@ impl ChgkApp {
                         }
                         current_q += 1;
                     }
-                    header_cell(ui, &format!("Тур {}", r_idx + 1), ROUND_TOTAL_WIDTH);
+
+                    let all_locked = (start_q_for_round..current_q)
+                        .all(|q| locked_questions.contains(&q));
+
+                    if round_header_cell(
+                        ui,
+                        &format!("Тур {}", r_idx + 1),
+                        ROUND_TOTAL_WIDTH,
+                        all_locked,
+                    )
+                    .clicked()
+                    {
+                        round_actions.push((start_q_for_round, round_len, !all_locked));
+                    }
                 }
                 ui.end_row();
 
@@ -208,6 +226,7 @@ impl ChgkApp {
 
         let mut delete_team: Option<usize> = None;
         let mut toggles: Vec<usize> = Vec::new();
+        let mut round_actions: Vec<(usize, usize, bool)> = Vec::new();
 
         egui::ScrollArea::vertical()
             .id_salt("rounds_vertical")
@@ -248,6 +267,7 @@ impl ChgkApp {
                                         &[r_idx],
                                         q_num,
                                         &mut toggles,
+                                        &mut round_actions,
                                         prev_hover,
                                         &mut new_hover,
                                     );
@@ -260,17 +280,31 @@ impl ChgkApp {
             });
 
         self.hovered_cell = new_hover;
-        self.flush_pending(delete_team, toggles);
+        self.flush_pending(delete_team, toggles, round_actions);
     }
 
-    /// Применяет отложенные за кадр мутации: удаление команды и переключение
-    /// блокировок вопросов. Вынесено из трёх мест, где раньше дублировалось.
-    fn flush_pending(&mut self, delete_team: Option<usize>, toggles: Vec<usize>) {
+    fn flush_pending(
+        &mut self,
+        delete_team: Option<usize>,
+        toggles: Vec<usize>,
+        round_actions: Vec<(usize, usize, bool)>,
+    ) {
         if let Some(idx) = delete_team {
             if let Some(game) = self.game.as_mut() {
                 game.remove_team(idx);
             }
         }
+
+        for (start, len, lock) in round_actions {
+            for q in start..start + len {
+                if lock {
+                    self.locked_questions.insert(q);
+                } else {
+                    self.locked_questions.remove(&q);
+                }
+            }
+        }
+
         for q_num in toggles {
             if !self.locked_questions.remove(&q_num) {
                 self.locked_questions.insert(q_num);

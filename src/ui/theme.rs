@@ -1,7 +1,7 @@
 use eframe::egui::Color32;
 use eframe::egui;
 
-pub(crate) const TEAM_WIDTH: f32 = 250.0;
+pub(crate) const TEAM_WIDTH: f32 = 300.0;
 pub(crate) const TOTAL_WIDTH: f32 = 90.0;
 pub(crate) const RATING_WIDTH: f32 = 42.0;
 pub(crate) const QUESTION_WIDTH: f32 = 42.0;
@@ -75,14 +75,18 @@ pub fn palette(dark_mode: bool) -> Palette {
             border:       Color32::from_rgb(66, 67, 70),
             text:         Color32::from_rgb(238, 239, 242),
             text_muted:   Color32::from_rgb(155, 158, 165),
-            accent:       Color32::from_rgb(209, 186, 142), // #D1BA8E — жёлтая кнопка с макета
+            accent:       Color32::from_rgb(212, 168, 105), // было  209, 186, 142)
+            // accent:       Color32::from_rgb(209, 186, 142), // #D1BA8E — жёлтая кнопка с макета
             accent_text:  Color32::from_rgb(43, 36, 22),    // тёмный текст на жёлтом
-            header:       Color32::from_rgb(201, 159, 110),   // коричневый
+            header:       Color32::from_rgb(201, 159, 110), // коричневый
             header_text:  Color32::from_rgb(20, 15, 8),     // чёрный текст на коричневом
             // total:        Color32::from_rgb(52, 53, 56),
             total:        Color32::from_rgb(201, 159, 110),
-            success:      Color32::from_rgb(55, 125, 85),
-            danger:       Color32::from_rgb(170, 75, 80),
+            
+            // success:      Color32::from_rgb(55, 125, 85),
+            success:      Color32::from_rgb(72, 148, 100),  // было (55, 125, 85)
+            danger:       Color32::from_rgb(178, 82, 86),  // was  170, 75, 80
+            // danger:       Color32::from_rgb(170, 75, 80),
             question:     Color32::from_rgb(220, 175, 65),
         }
     } else {

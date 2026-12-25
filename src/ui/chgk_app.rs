@@ -6,6 +6,7 @@ use crate::models::chgk_game::Game;
 use crate::models::timer::GameTimer;
 
 pub struct ChgkApp {
+    pub(crate) request_menu: bool,
     pub(crate) round_count: usize,
     pub(crate) questions_per_round: usize,
     pub(crate) team_count: usize,

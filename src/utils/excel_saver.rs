@@ -1,4 +1,6 @@
-use crate::models::chgk_game::{Game, Answer};
+use crate::models::chgk_game::Game;
+use crate::models::answer::Answer;
+
 use chrono::{Datelike, Local};
 use eframe::egui;
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Workbook};
@@ -270,17 +272,20 @@ mod x11 {
 // ============================================================
 
 #[cfg(target_os = "windows")]
-mod win {
-    use std::process::{Command, Stdio};
+// ============================================================
+//      Windows-хелперы (PowerShell + System.Drawing + WinAPI)
+// ============================================================
 
-    /// Не показывать окно консоли при вызове powershell.
+#[cfg(target_os = "windows")]
+mod win {
+    use std::process::Command;
+
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     const B64: &[u8; 64] =
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     /// base64 от UTF-16LE — формат для powershell -EncodedCommand.
-    /// Кириллица в заголовках и путях проходит без искажений.
     pub fn b64_utf16le(s: &str) -> String {
         let bytes: Vec<u8> = s
             .encode_utf16()
@@ -318,13 +323,13 @@ mod win {
                 &b64_utf16le(script),
             ])
             .creation_flags(CREATE_NO_WINDOW)
-            .stderr(Stdio::null())
             .output()
             .map_err(|e| format!("не удалось запустить powershell: {e}"))?;
         if !out.status.success() {
             return Err(format!(
-                "powershell завершился с ошибкой: {}",
-                String::from_utf8_lossy(&out.stderr)
+                "powershell код {:?}; stderr: {}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stderr).trim()
             ));
         }
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -353,11 +358,13 @@ public class W {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     public struct RECT { public int L, T, R, B; }
     public struct POINT { public int X, Y; }
 
-    // Видимые окна процесса pid; exclude=true — окна, чей заголовок НЕ содержит sub
     public static List<long> Find(uint pid, string sub, bool exclude) {
         var res = new List<long>();
         EnumWindows((h, lp) => {
@@ -374,29 +381,70 @@ public class W {
         return res;
     }
 
-    // cw <= 0 — снять всю клиентскую область окна, иначе прямоугольник от её угла
+    static bool MostlyBlack(Bitmap bmp) {
+        int nonBlack = 0;
+        for (int y = 0; y < bmp.Height; y += 16)
+            for (int x = 0; x < bmp.Width; x += 16) {
+                var c = bmp.GetPixel(x, y);
+                if (c.R + c.G + c.B > 24) nonBlack++;
+            }
+        return nonBlack == 0;
+    }
+
+    // cw <= 0 — вся клиентская область; иначе прямоугольник от её угла
     public static string Shot(IntPtr h, int cx, int cy, int cw, int ch, string path) {
-        SetForegroundWindow(h);
-        System.Threading.Thread.Sleep(250);
+        RECT wr; GetWindowRect(h, out wr);
+        int ww = wr.R - wr.L, wh = wr.B - wr.T;
+        if (ww <= 0 || wh <= 0) return "no-window";
+
         POINT pt; pt.X = 0; pt.Y = 0;
         ClientToScreen(h, ref pt);
-        int sx, sy;
-        if (cw <= 0) {
-            RECT r; GetClientRect(h, out r);
-            cw = r.R - r.L; ch = r.B - r.T;
-            sx = pt.X; sy = pt.Y;
-        } else {
-            sx = pt.X + cx; sy = pt.Y + cy;
+        int offX = pt.X - wr.L;
+        int offY = pt.Y - wr.T;
+
+        RECT cr; GetClientRect(h, out cr);
+        int clientW = cr.R - cr.L, clientH = cr.B - cr.T;
+
+        Bitmap bmp = null;
+        try {
+            bmp = new Bitmap(ww, wh);
+            using (var g = Graphics.FromImage(bmp)) {
+                IntPtr hdc = g.GetHdc();
+                PrintWindow(h, hdc, 2); // PW_RENDERFULLCONTENT
+                g.ReleaseHdc(hdc);
+            }
+            if (MostlyBlack(bmp)) { bmp.Dispose(); bmp = null; }
+        } catch { bmp = null; }
+
+        if (bmp == null) {
+            ShowWindow(h, 5);
+            SetForegroundWindow(h);
+            System.Threading.Thread.Sleep(300);
+            bmp = new Bitmap(ww, wh);
+            using (var g = Graphics.FromImage(bmp)) {
+                g.CopyFromScreen(wr.L, wr.T, 0, 0, new Size(ww, wh));
+            }
         }
-        using (var bmp = new Bitmap(cw, ch))
-        using (var g = Graphics.FromImage(bmp)) {
-            g.CopyFromScreen(sx, sy, 0, 0, new Size(cw, ch));
-            bmp.Save(path, ImageFormat.Png);
+
+        int sx, sy, sw, sh;
+        if (cw <= 0) { sx = offX; sy = offY; sw = clientW; sh = clientH; }
+        else { sx = offX + cx; sy = offY + cy; sw = cw; sh = ch; }
+
+        sx = Math.Max(0, Math.Min(sx, ww - 1));
+        sy = Math.Max(0, Math.Min(sy, wh - 1));
+        sw = Math.Min(sw, ww - sx);
+        sh = Math.Min(sh, wh - sy);
+        if (sw <= 0 || sh <= 0) return "bad-rect";
+
+        using (var res = bmp.Clone(new Rectangle(sx, sy, sw, sh), bmp.PixelFormat)) {
+            res.Save(path, ImageFormat.Png);
         }
+        bmp.Dispose();
         return "ok";
     }
 }
 '@
+[W]::SetProcessDPIAware() | Out-Null
 "#;
 
     pub fn run_mode(
@@ -431,7 +479,8 @@ elseif ($mode -eq 'shotrect') {{
     [W]::Shot($handle, $x, $y, [int]$w, [int]$hh, $path)
 }}
 elseif ($mode -eq 'hide') {{
-    if ([W]::ShowWindow($handle, 0)) {{ 'ok' }} else {{ 'fail' }}
+    [W]::ShowWindow($handle, 0) | Out-Null
+    'ok'
 }}
 elseif ($mode -eq 'show') {{
     [W]::ShowWindow($handle, 5) | Out-Null

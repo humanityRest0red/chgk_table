@@ -1,23 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Answer {
-    Plus,
-    Minus,
-    Question,
-    #[default]
-    Empty,
-}
-
-impl Answer {
-    pub fn score(self) -> usize {
-        match self {
-            Answer::Plus => 1,
-            _ => 0,
-        }
-    }
-}
+use crate::models::answer::Answer;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Player {
